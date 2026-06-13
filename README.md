@@ -6,8 +6,20 @@ reply, waits **1 day**, sends a **single follow-up**, and stops — handing off 
 human on any reply, partial detail, or clarification, and logging every stage and
 stop reason. Modular monolith, ports & adapters, **Postgres as the source of truth**.
 
-> **Coding agents:** read [`CLAUDE.md`](CLAUDE.md) first — the canonical, stateful
-> spec (requirements, locked decisions, the 9-state machine, schema, phase plan).
+> **New here?** Start with [`docs/CODEBASE.md`](docs/CODEBASE.md) — the complete
+> engineering documentation (what, how, and *why*, with diagrams and a decision
+> timeline). Then [`docs/API.md`](docs/API.md) and [`docs/DATABASE.md`](docs/DATABASE.md)
+> for the endpoint and schema deep-dives.
+
+---
+
+## Documentation
+
+| Doc | What it covers |
+|---|---|
+| [`docs/CODEBASE.md`](docs/CODEBASE.md) | **Start here.** Architecture, the pure policy engine, the state machine, ports & adapters, the reliability spine, runtime flows, ingestion, the LLM layer, concurrency/scale, testing, the full decision timeline (what changed and why), the iterative build process, and an annotated repo map. |
+| [`docs/API.md`](docs/API.md) | Every HTTP endpoint end to end — admin/read, the Pub/Sub ingestion webhook, and the flag-gated debug surface — with example requests/responses and a full worked lifecycle. |
+| [`docs/DATABASE.md`](docs/DATABASE.md) | The 7-table schema: every column and why, the reliability constraints, enumerated vocabularies, indexes, migrations, and a worked "lead's life in rows" example. |
 
 ---
 
@@ -65,7 +77,7 @@ tests/       unit/ integration/ e2e/
 ```bash
 python -m venv .venv && .venv\Scripts\activate        # Windows (use source .venv/bin/activate on *nix)
 pip install -e ".[dev]"
-copy .env.example .env                                # cp on *nix
+# Optional: create .env only when overriding the safe local defaults
 
 docker compose up -d postgres redis                   # backing stores
 alembic upgrade head                                  # apply the 7-table schema

@@ -1,10 +1,10 @@
 # MosaicAutoResponder — Architecture & Design (Deep Dive)
 
-> A from-the-ground-up explanation of what this system is, how every layer works,
-> what is real vs mocked, and the *why* and the *tradeoffs* behind each decision.
-> For the terse canonical spec see [`CLAUDE.md`](../CLAUDE.md); for run/demo
-> instructions see [`README.md`](../README.md). This document is the long-form
-> reasoning.
+> **⚠️ Superseded.** This early deep-dive has been superseded by
+> [`CODEBASE.md`](CODEBASE.md), which is the maintained, complete engineering
+> documentation (diagrams, decision timeline, repo rationale). Prefer `CODEBASE.md`;
+> this file is retained for historical reference and may drift. For run/demo
+> instructions see [`README.md`](../README.md).
 
 ---
 
@@ -577,7 +577,7 @@ the architecture.
 ```bash
 docker compose up -d postgres redis
 pip install -e ".[dev]"
-copy .env.example .env            # cp on *nix
+# Optional: create .env only when overriding the safe local defaults
 alembic upgrade head
 
 pytest                            # 89 tests
