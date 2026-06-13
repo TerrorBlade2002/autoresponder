@@ -1,0 +1,28 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+# Env files — never commit real env; keep .env.example as the tracked template
+.env
+.env.*
+!.env.example
+# OAuth secrets / tokens — NEVER commit these
+secrets/
+credentials.json
+*token*.json
+# Internal agent-context / private docs (kept local, not published)
+CLAUDE.md
+AGENTS.md
+docs/gmail-setup.md
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+.DS_Store
+# local extract scratch
+_pdf_extract.txt
+_docx_extract.txt

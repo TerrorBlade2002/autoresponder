@@ -1,0 +1,9 @@
+# Normalize line endings: keep LF in the repo for text/code.
+* text=auto eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.ini text eol=lf
+*.mako text eol=lf

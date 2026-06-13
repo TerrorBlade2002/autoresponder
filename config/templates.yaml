@@ -1,0 +1,15 @@
+# Versioned message templates — outside code logic (CLAUDE.md §9). Keyed by the
+# outbound stage. Stored on send (template_key/version/body) for A/B + audit.
+templates:
+  stage_1_initial:
+    key: INITIAL_MISSING_DETAILS
+    version: v1
+    body: >-
+      Could you share your WhatsApp contact and address with me? I will ask my
+      team to connect with you immediately.
+  stage_2_followup_1:
+    key: FOLLOWUP_1
+    version: v1
+    body: >-
+      Just checking in — could you please share your WhatsApp contact and
+      address so our team can connect with you quickly?

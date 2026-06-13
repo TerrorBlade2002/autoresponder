@@ -1,0 +1,128 @@
+# =============================================================================
+# CLASSIFICATION CONFIG — the swappable perception layer. The classifier is a
+# STRATEGY behind ClassifierPort: rule-based today, LLM now, fine-tuned
+# DistilBERT later (when labelled data exists). Select via `strategy` (or the
+# CLASSIFIER_STRATEGY env var). Keyword rules, thresholds, prompt + model are
+# ALL config — no hardcoding.
+# =============================================================================
+
+# rule | llm | hybrid | transformer | mock
+strategy: hybrid
+
+# Reply parser strategy (swappable behind ReplyParserPort).
+#   heuristic -> dependency-free; strips quoted history + signatures (default)
+#   talon     -> Mailgun talon/claw (production; needs the `parsing` extra)
+reply_parser: heuristic
+
+# Hybrid = cheap deterministic rules first; fall back to the LLM only when the
+# rule layer is unsure, then apply the confidence gate.
+hybrid:
+  rule_first: true
+  llm_fallback: true
+  # If rules produce a confident hit at/above this, skip the LLM entirely.
+  rule_short_circuit_confidence: 0.90
+
+# Canonical intent enum (must match core.domain.enums.Intent).
+intents:
+  - INTERESTED_MISSING_DETAILS
+  - DETAILS_PRESENT
+  - NOT_INTERESTED
+  - CLARIFICATION_QUESTION
+  - CONTINUE_ON_EMAIL
+  - IRRELEVANT_OR_SPAM
+  - UNKNOWN
+
+# Rule-based classifier: lowercase keyword/phrase signals per intent, matched on
+# WORD BOUNDARIES ("uninterested" never fires "interested"). Tunable without
+# redeploying code. Used by RuleBasedClassifier and the hybrid layer.
+# Confidence a rule hit carries (must clear hybrid.rule_short_circuit_confidence
+# to skip the LLM).
+rule_confidence: 0.95
+rules:
+  not_interested:
+    - "not interested"
+    - "not very interested"
+    - "not really interested"
+    - "uninterested"
+    - "no thanks"
+    - "unsubscribe"
+    - "stop emailing"
+    - "remove me"
+  continue_on_email:
+    - "continue on email"
+    - "over email"
+    - "email only"
+    - "prefer email"
+  clarification_question:
+    - "what is the offer"
+    - "what's the offer"
+    - "is there a retainer"
+    - "is this paid"
+    - "paid or barter"
+    - "what product"
+    - "how much"
+  interested:
+    - "interested"
+    - "sounds good"
+    - "share more"
+    - "more details"
+    - "let's do it"
+    - "count me in"
+    - "happy to"
+
+# LLM classifier settings (used when strategy includes llm). Provider is chosen
+# by LLM_PROVIDER env; model/prompt are versioned for traceability + A/B.
+llm:
+  model_name: "gpt-4o-mini"        # overridden per provider adapter
+  prompt_version: "v1"
+  temperature: 0.0
+  max_output_tokens: 300
+  # Enforced JSON schema keys the adapter must return.
+  response_schema:
+    - intent
+    - confidence
+    - reason_category
+    - whatsapp_present
+    - address_present
+    - should_handoff
+
+# Future transformer/DistilBERT strategy. Seam is defined now; implementation
+# lands when labelled data is available. No code path hardcodes a model.
+transformer:
+  model_path: ""                   # local path or HF repo id
+  device: "cpu"
+  label_map_path: ""               # maps model labels -> canonical intents
+
+# Contact extraction (rule-first, on the PARSED latest reply ONLY).
+extraction:
+  phone_min_digits: 8
+  phone_max_digits: 15
+  run_on_parsed_reply_only: true   # guard against signature/quote false positives
+  # When an LLM judged this reply and explicitly contradicts an extractor hit,
+  # the hit is vetoed ("I charge 10000000" must not flip whatsapp_present).
+  # Rule-classified replies (no LLM consulted) keep the extractor's verdict.
+  llm_confirms_contact: true
+  # Address heuristic signals (config-driven; no hardcoded phrases in code).
+  address_keywords:
+    - "address"
+    - "ship to"
+    - "shipping"
+    - "deliver"
+    - "delivery"
+    - "pincode"
+    - "pin code"
+    - "zip"
+    - "postal"
+  address_street_types:
+    - "street"
+    - "st"
+    - "road"
+    - "rd"
+    - "avenue"
+    - "ave"
+    - "lane"
+    - "ln"
+    - "nagar"
+    - "marg"
+    - "block"
+    - "sector"

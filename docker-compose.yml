@@ -1,0 +1,83 @@
+# Backing stores start by default (`docker compose up -d postgres redis`).
+# App roles are behind PROFILES so they stay INACTIVE unless you opt in:
+#   docker compose --profile app    up   # sync mode: api + scheduler loop
+#   docker compose --profile celery up   # scale-out: api + celery worker + beat
+# (When using the celery profile set PROCESSING_MODE=celery in .env.)
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mosaic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mosaic}
+      POSTGRES_DB: ${POSTGRES_DB:-mosaic}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mosaic}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Application roles (one image, role chosen by `command`) ---------------
+  # All inactive by default; enabled only via --profile. They share these env
+  # overrides so they reach postgres/redis by service name.
+  api:
+    build: .
+    profiles: ["app", "celery"]
+    command: uvicorn apps.api.main:app --host 0.0.0.0 --port 8000
+    environment: &app_env
+      POSTGRES_HOST: postgres
+      REDIS_HOST: redis
+      CLOCK_MODE: system
+    env_file: [.env]
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  # Sync mode driver: the DB-backed beat loop (run_due_jobs + outbox relay + watch-renew).
+  scheduler:
+    build: .
+    profiles: ["app"]
+    command: python -m apps.scheduler.main
+    environment: *app_env
+    env_file: [.env]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  # Celery mode drivers (scale-out). Use instead of `scheduler`; needs PROCESSING_MODE=celery.
+  worker:
+    build: .
+    profiles: ["celery"]
+    command: celery -A apps.worker.celery_app worker --loglevel=info
+    environment: *app_env
+    env_file: [.env]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  beat:
+    build: .
+    profiles: ["celery"]
+    command: celery -A apps.worker.celery_app beat --loglevel=info
+    environment: *app_env
+    env_file: [.env]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+volumes:
+  pgdata:

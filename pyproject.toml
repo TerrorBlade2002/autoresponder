@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mosaic-autoresponder"
+version = "0.1.0"
+description = "Automated follow-up system for TikTok-affiliate creator outreach (modular monolith, ports & adapters)."
+requires-python = ">=3.11"
+readme = "README.md"
+
+# Base runtime deps kept intentionally light so Phase 0 installs fast.
+# Heavy/optional integrations live in extras and are pulled in per phase.
+dependencies = [
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "PyYAML>=6.0",
+    "SQLAlchemy>=2.0",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.1",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "structlog>=24.1",
+    "redis>=5.0",
+]
+
+[project.optional-dependencies]
+# Phase 2 — email parsing. Pinned loosely; talon can be swapped for `claw`.
+parsing = ["talon>=1.4.4", "lxml>=5.0"]
+# Phase 2 — real LLM providers (behind LLMConnector).
+llm = ["openai>=1.30", "google-generativeai>=0.5"]
+# Phase 4 — real Gmail adapter (behind MailboxConnector) + Pub/Sub pull ingestion.
+gmail = [
+    "google-api-python-client>=2.100",
+    "google-auth>=2.20",
+    "google-auth-oauthlib>=1.2",
+    "google-cloud-pubsub>=2.18",
+]
+# Future — fine-tuned/transformer classifier (DistilBERT etc.) behind ClassifierPort.
+transformer = ["transformers>=4.40", "torch>=2.2"]
+# Phase 3 — async worker + scheduler.
+worker = ["celery>=5.3"]
+# Dev/test.
+dev = [
+    "pytest>=8.1",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",
+    "ruff>=0.4",
+    "mypy>=1.10",
+]
+
+[tool.setuptools.packages.find]
+# Monorepo: both packages/* and apps/* are importable top-level packages.
+where = ["packages", "apps"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["packages", "apps"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# Generated Alembic revisions are not hand-maintained.
+extend-exclude = ["packages/db/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# Keep explicit (str, Enum) — switching to StrEnum changes str()/JSON behavior.
+ignore = ["UP042"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_ignores = true
+ignore_missing_imports = true

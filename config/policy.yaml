@@ -1,0 +1,75 @@
+# =============================================================================
+# POLICY CONFIG — the business brain's tunables. NOTHING here is hardcoded in
+# source; the pure policy engine receives this as a typed PolicyConfig object.
+# Change behavior by editing this file (or overriding via env), not code.
+# =============================================================================
+
+cadence:
+  max_followups: 1                 # follow-ups AFTER stage-1 (assignment: "max 1")
+  max_automated_messages: 2        # stage-1 + 1 follow-up (reconciled rule)
+  followup_delay_hours: 24         # +1 day before the single follow-up
+  closure_delay_hours: 24          # wait after follow-up before closing as no-response
+  # Testing/demo overrides: when > 0 these WIN over the *_hours above, so you can
+  # watch the whole lifecycle in minutes against a live inbox (CLOCK_MODE=system).
+  # Leave at 0 for the production 24h cadence. The beat sweeps every
+  # scheduler_sweep_seconds, so the real fire time is the delay + up to one sweep.
+  followup_delay_minutes: 0        # e.g. 2 -> follow-up ~2 min after stage-1
+  closure_delay_minutes: 0         # e.g. 2 -> close ~2 min after the follow-up
+  reply_sla_seconds: 120           # stage-1 must go out within ~2 min
+
+confidence:
+  # Below this, or on parse failure, the classifier routes to human (no guessing).
+  min_intent_confidence: 0.70
+  on_low_confidence: needs_human   # only supported policy (retry_llm is reserved)
+
+# Behavioral toggles for the documented contradictions. Defaults match the
+# spec's recommended resolution; flip without code changes if the
+# problem-setter decides otherwise.
+rules:
+  # Only WhatsApp OR only address shared.
+  #   stop_handoff  -> stop + mark unread (DEFAULT, literal stop condition)
+  #   chase_missing -> spend the one follow-up asking only for the missing field
+  partial_details_behavior: stop_handoff
+
+  # "What's the offer?/Is there a retainer?" (trigger AND clarification).
+  #   stage1_and_flag    -> send stage-1 templated reply AND flag needs_human (DEFAULT)
+  #   straight_to_human  -> skip stage-1, route to human
+  offer_question_behavior: stage1_and_flag
+
+  # Whether reading via the mailbox API requires us to explicitly re-mark unread
+  # on handoff (true for Gmail).
+  explicit_unread_on_handoff: true
+
+# Gmail/operational labels — names live in config so ops can rename freely.
+labels:
+  initial_sent: "AutoResponder/Initial Sent"
+  followup_sent: "AutoResponder/Followup Sent"
+  needs_human: "AutoResponder/Needs Human"
+  qualified: "AutoResponder/Qualified"
+  no_response: "AutoResponder/No Response"
+  not_interested: "AutoResponder/Not Interested"
+  error: "AutoResponder/Error"
+
+# Reliability spine knobs.
+reliability:
+  scheduler_sweep_seconds: 30      # beat sweeper interval (run_due_jobs + outbox relay)
+  max_job_attempts: 5              # scheduled-job retries before dead-letter
+  max_send_attempts: 5             # outbox send retries before dead-letter
+  retry_backoff_base_seconds: 5
+  retry_backoff_max_seconds: 300
+  # Reaper lease: a job claimed (RUNNING) by a process that crashed is reclaimed
+  # by the sweeper once this lease expires — no follow-up is ever silently lost.
+  job_lease_seconds: 600
+  worker_concurrency: 10           # Celery worker processes (the 10-concurrent SLA)
+  watch_renew_hours: 24            # daily Gmail users.watch renewal (expires in 7d)
+
+retention:
+  enabled: false
+  delete_after_days: 365           # sets leads.retention_delete_at when enabled
+
+# CRM sync (mock now; HubSpot/Sheet later). Which terminal statuses to push.
+crm:
+  sync_enabled: true
+  sync_statuses:
+    - details_complete
+    - partial_details
