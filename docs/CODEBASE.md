@@ -445,16 +445,25 @@ sequenceDiagram
     participant O as Orchestrator
     participant DB as Postgres
     participant G as Gmail
+
     O->>DB: BEGIN
     O->>DB: update lead status
-    O->>DB: INSERT outbound_messages (status=pending)  [UNIQUE(lead_id,stage)]
+    O->>DB: INSERT outbound_messages with status pending and UNIQUE lead_id stage
     O->>DB: INSERT lead_events
     O->>DB: COMMIT
+
     Note over O,DB: intent is now durable — a crash here loses nothing
-    O->>G: send_reply()  (the real, irreversible action)
+
+    O->>G: send_reply - real irreversible action
     G-->>O: provider_message_id
-    O->>DB: BEGIN; mark_sent + record outbound msg + event; COMMIT
-    Note over O,G: read/unread + labels run in a SEPARATE best-effort tx
+
+    O->>DB: BEGIN
+    O->>DB: mark outbound message as sent
+    O->>DB: record provider_message_id
+    O->>DB: INSERT lead_events
+    O->>DB: COMMIT
+
+    Note over O,G: read/unread and labels run in a separate best-effort transaction
 ```
 
 Why split the transactions (a hardening fix; §16): the send is recorded in its
@@ -501,17 +510,30 @@ sequenceDiagram
     actor C as Creator
     participant SYS as System
     participant DB as Postgres
-    C->>SYS: "Interested! Share details" (no contact)
-    SYS->>DB: lead = awaiting_details; outbox Stage-1; job followup_check @+1d
-    SYS->>C: Stage-1 reply
-    SYS->>SYS: mark thread READ + label "Initial Sent"
-    Note over SYS,DB: +1 day, beat fires followup_check
-    SYS->>DB: re-check — still silent?
-    SYS->>C: Stage-2 follow-up
-    SYS->>DB: lead = followup_sent; job closure_check @+1d
-    Note over SYS,DB: +1 day, beat fires closure_check
-    SYS->>DB: lead = closed_no_response (stop: max_followup_reached_no_response)
-    SYS->>SYS: mark thread UNREAD + label "No Response"
+
+    C->>SYS: Interested - share details - no contact
+
+    SYS->>DB: set lead status to awaiting_details
+    SYS->>DB: create outbox message for Stage 1
+    SYS->>DB: schedule followup_check for plus 1 day
+
+    SYS->>C: Stage 1 reply
+    SYS->>SYS: mark thread READ and label Initial Sent
+
+    Note over SYS,DB: plus 1 day, beat fires followup_check
+
+    SYS->>DB: re-check if creator is still silent
+    SYS->>C: Stage 2 follow-up
+
+    SYS->>DB: set lead status to followup_sent
+    SYS->>DB: schedule closure_check for plus 1 day
+
+    Note over SYS,DB: plus 1 day, beat fires closure_check
+
+    SYS->>DB: set lead status to closed_no_response
+    SYS->>DB: stop reason max_followup_reached_no_response
+
+    SYS->>SYS: mark thread UNREAD and label No Response
 ```
 
 ### Flow B — creator re-engages after a bot message → human takeover
@@ -520,11 +542,18 @@ sequenceDiagram
 sequenceDiagram
     actor C as Creator
     participant SYS as System
-    C->>SYS: "Interested!" → Stage-1 sent (awaiting_details)
-    C->>SYS: "Actually, is this paid or barter?"
-    SYS->>SYS: engaged lead + new reply → NO automated message
-    SYS->>SYS: lead = needs_human; mark UNREAD + label "Needs Human"
-    Note over SYS: the scheduled follow-up is now stale → it no-ops
+
+    C->>SYS: Interested - Stage 1 sent - awaiting_details
+    C->>SYS: Actually, is this paid or barter?
+
+    SYS->>SYS: engaged lead and new reply detected
+    SYS->>SYS: no automated message is sent
+
+    SYS->>SYS: set lead status to needs_human
+    SYS->>SYS: mark thread UNREAD
+    SYS->>SYS: label Needs Human
+
+    Note over SYS: the scheduled follow-up is now stale and no-ops
 ```
 
 ### Multi-inbox routing (3 Gmail IDs, one process)
@@ -554,14 +583,17 @@ A reply travels through two "push" hops that are easy to confuse:
 
 ```mermaid
 flowchart LR
-    M["mail arrives at inbox"] -->|HOP 1: Gmail → topic<br/>(inside Google)| T[Pub/Sub topic]
-    T --> S[Pub/Sub subscription]
-    S -->|HOP 2a: PUSH<br/>needs public URL| WH["/webhooks/gmail"]
-    S -->|HOP 2b: PULL<br/>works from localhost| PULL[pubsub_puller / debug pull]
-    WH --> REC[reconcile]
+    M["mail arrives at inbox"] -->|"HOP 1: Gmail to topic inside Google"| T["Pub/Sub topic"]
+    T --> S["Pub/Sub subscription"]
+
+    S -->|"HOP 2a: PUSH needs public URL"| WH["/webhooks/gmail"]
+    S -->|"HOP 2b: PULL works from localhost"| PULL["pubsub_puller / debug pull"]
+
+    WH --> REC["reconcile"]
     PULL --> REC
-    REC -->|history.list since stored historyId| API[Gmail API]
-    API --> ORCH[Orchestrator]
+
+    REC -->|"history.list since stored historyId"| API["Gmail API"]
+    API --> ORCH["Orchestrator"]
 ```
 
 - **Hop 1** (Gmail → topic) is entirely server-side inside Google, driven by
